@@ -1,0 +1,25 @@
+# Environment variables (DO NOT COMMIT)
+.env
+.env.local
+.env.production
+
+# Google OAuth credentials - NEVER COMMIT!
+client_secret_*.json
+
+# Dependencies
+node_modules/
+
+# Uploads (now using Cloudinary)
+uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

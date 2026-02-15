@@ -7,6 +7,8 @@ import { PRODUCT_LOCATIONS } from "./LocationList";
 import "./AddProduct.css";
 import { compressImageToSize } from "../utils/imageCompression";
 import ExitIntentPrompt from "./ExitIntentPrompt";
+import { saveProductOffline, fileToBase64 } from "../utils/offlineStorage";
+import syncManager from "../utils/syncManager";
 import {
   FaCamera,
   FaTimes,
@@ -26,6 +28,7 @@ import {
   FaShareAlt,
   FaHeart,
   FaVideo,
+  FaWifi,
 } from "react-icons/fa";
 import API_URL from "../constants";
 
@@ -427,7 +430,7 @@ function AddProduct() {
     return isYouTube || isDrive;
   };
 
-  const handleApi = () => {
+  const handleApi = async () => {
     if (!validateForm()) return;
 
     // Check rate limit before submitting
@@ -444,6 +447,67 @@ function AddProduct() {
     }
     if (pimage2 && pimage2.size > MAX_FILE_SIZE) {
       alert("Secondary image is too large. Please use an image under 5MB.");
+      return;
+    }
+
+    // Check if online
+    const isOnline = navigator.onLine;
+    
+    // If offline, save to IndexedDB
+    if (!isOnline) {
+      try {
+        setIsSubmitting(true);
+        
+        // Convert images to Base64
+        const pimageBase64 = await fileToBase64(pimage);
+        const pimage2Base64 = pimage2 ? await fileToBase64(pimage2) : null;
+        
+        // Save product offline
+        await saveProductOffline({
+          pname,
+          pdesc,
+          price,
+          isNegotiable,
+          category,
+          location,
+          condition,
+          productAge,
+          originalUrl,
+          videoUrl,
+          contactPreference,
+          pimage: pimageBase64,
+          pimage2: pimage2Base64,
+          userId: localStorage.getItem("userId"),
+        });
+        
+        setIsSubmitting(false);
+        alert("📡 You're offline! Product saved locally and will auto-upload when internet is restored.");
+        
+        // Reset form
+        setPname("");
+        setPdesc("");
+        setPrice("");
+        setIsNegotiable(false);
+        setCategory("");
+        setLocation("");
+        setCondition("");
+        setProductAge("");
+        setOriginalUrl("");
+        setVideoUrl("");
+        setContactPreference("Both");
+        setPimage(null);
+        setPimage2(null);
+        setPreviewImage1(null);
+        setPreviewImage2(null);
+        setAgreedToTerms(false);
+        
+        // Navigate to home after 2 seconds
+        setTimeout(() => navigate("/"), 2000);
+      } catch (error) {
+        setIsSubmitting(false);
+        console.error("Offline save error:", error);
+        alert("Failed to save product offline. Please try again.");
+      }
       return;
     }
 
@@ -496,9 +560,7 @@ function AddProduct() {
           alert(res.data.message || "Product added!");
         }
       })
-      .catch((err) => {
-        setIsSubmitting(false);
-        setUploadProgress(0);
+      .catch(async (err) => {
         console.error('Upload error:', err);
         
         // Handle specific error cases
@@ -511,11 +573,41 @@ function AddProduct() {
         } else if (err.response?.status === 400) {
           // Bad request - likely image format issue
           alert(err.response?.data?.message || "Invalid image format. Please try a different image (JPEG or PNG recommended).");
-        } else if (err.message?.includes("Network Error")) {
-          alert("Network error. Please check your internet connection and try again.");
+        } else if (err.message?.includes("Network Error") || !navigator.onLine) {
+          // Network error or went offline during upload - save offline
+          try {
+            const pimageBase64 = await fileToBase64(pimage);
+            const pimage2Base64 = pimage2 ? await fileToBase64(pimage2) : null;
+            
+            await saveProductOffline({
+              pname,
+              pdesc,
+              price,
+              isNegotiable,
+              category,
+              location,
+              condition,
+              productAge,
+              originalUrl,
+              videoUrl,
+              contactPreference,
+              pimage: pimageBase64,
+              pimage2: pimage2Base64,
+              userId: localStorage.getItem("userId"),
+            });
+            
+            alert("📡 Network error! Product saved locally and will auto-upload when internet is restored.");
+            setTimeout(() => navigate("/"), 2000);
+          } catch (offlineError) {
+            console.error("Offline save error:", offlineError);
+            alert("Network error. Please check your internet connection and try again.");
+          }
         } else {
           alert(err.response?.data?.message || "Error adding product. Please try again.");
         }
+        
+        setIsSubmitting(false);
+        setUploadProgress(0);
       });
   };
 

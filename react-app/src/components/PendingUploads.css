@@ -1,0 +1,275 @@
+/* Pending Uploads Styles */
+
+.pending-uploads-container {
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.pending-uploads-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #f0f0f0;
+}
+
+.pending-uploads-header h3 {
+  margin: 0;
+  font-size: 20px;
+  color: #333;
+  font-weight: 600;
+}
+
+.sync-all-btn {
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+.sync-all-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.sync-all-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pending-uploads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.pending-upload-item {
+  display: flex;
+  gap: 15px;
+  padding: 15px;
+  background: #f9f9f9;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  transition: all 0.3s ease;
+}
+
+.pending-upload-item:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+.pending-upload-image {
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e0e0e0;
+}
+
+.pending-upload-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pending-upload-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pending-upload-name {
+  margin: 0 0 5px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-upload-price {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #667eea;
+}
+
+.pending-upload-meta {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #666;
+}
+
+.pending-upload-category {
+  padding: 2px 8px;
+  background: #e8f0fe;
+  border-radius: 4px;
+  color: #4285f4;
+  font-weight: 500;
+}
+
+.pending-upload-time {
+  color: #999;
+}
+
+.pending-upload-status {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.status-badge {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.status-pending {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.status-syncing {
+  background: #cfe2ff;
+  color: #084298;
+  animation: pulse 1.5s infinite;
+}
+
+.status-failed {
+  background: #f8d7da;
+  color: #842029;
+}
+
+.status-synced {
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.retry-count {
+  font-size: 12px;
+  color: #999;
+  font-weight: 500;
+}
+
+.pending-upload-error {
+  margin: 8px 0 0 0;
+  padding: 8px;
+  background: #f8d7da;
+  border-left: 3px solid #dc3545;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #842029;
+}
+
+.pending-upload-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+
+.retry-btn,
+.delete-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 18px;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.retry-btn {
+  background: #e3f2fd;
+  color: #1976d2;
+}
+
+.retry-btn:hover:not(:disabled) {
+  background: #1976d2;
+  transform: scale(1.1);
+}
+
+.delete-btn {
+  background: #ffebee;
+  color: #c62828;
+}
+
+.delete-btn:hover:not(:disabled) {
+  background: #c62828;
+  transform: scale(1.1);
+}
+
+.retry-btn:disabled,
+.delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* Mobile adjustments */
+@media (max-width: 768px) {
+  .pending-uploads-container {
+    padding: 15px;
+    margin: 15px 0;
+    border-radius: 8px;
+  }
+
+  .pending-uploads-header h3 {
+    font-size: 18px;
+  }
+
+  .sync-all-btn {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .pending-upload-item {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .pending-upload-image {
+    width: 60px;
+    height: 60px;
+  }
+
+  .pending-upload-name {
+    font-size: 14px;
+  }
+
+  .pending-upload-price {
+    font-size: 16px;
+  }
+
+  .retry-btn,
+  .delete-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+}

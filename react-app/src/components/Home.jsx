@@ -3,6 +3,7 @@ import Header from "./Header";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import Categories from "./Categories";
+import PendingUploads from "./PendingUploads";
 import {
   FaHeart,
   FaMapMarkerAlt,
@@ -607,6 +608,9 @@ function Home() {
       {/* Main Content */}
       <main className="main-content">
         <div className="container">
+          {/* Pending Uploads Section */}
+          {localStorage.getItem("token") && <PendingUploads />}
+
           {/* Mobile Results Row - Simple count display */}
           <div className="mobile-results-info">
             <span className="results-count">{filteredProducts.length} items</span>

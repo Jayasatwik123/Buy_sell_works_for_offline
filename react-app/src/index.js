@@ -6,6 +6,8 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { Analytics } from "@vercel/analytics/react";
+import OfflineBanner from "./components/OfflineBanner";
+import SyncIndicator from "./components/SyncIndicator";
 const link = document.createElement("link"); link.href = "https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&display=swap"; link.rel = "stylesheet"; document.head.appendChild(link);
 
 // Lazy load components for code splitting
@@ -102,12 +104,38 @@ const router = createBrowserRouter([
 const root = createRoot(document.getElementById("root"));
 root.render(
   <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+    <OfflineBanner />
     <RouterProvider router={router} />
     <Suspense fallback={null}>
       <ContactAdmin />
     </Suspense>
     <Analytics />
+    <SyncIndicator />
   </GoogleOAuthProvider>
 );
+
+// Register Service Worker for offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/service-worker.js')
+      .then((registration) => {
+        console.log('ServiceWorker registered:', registration);
+        
+        // Listen for updates
+        registration.addEventListener('updatefound', () => {
+          const newWorker = registration.installing;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              console.log('New content available; please refresh.');
+            }
+          });
+        });
+      })
+      .catch((error) => {
+        console.error('ServiceWorker registration failed:', error);
+      });
+  });
+}
 
 reportWebVitals();

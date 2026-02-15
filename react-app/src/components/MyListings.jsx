@@ -3,6 +3,8 @@ import API_URL, { getImageUrl } from "../constants";
 import Header from "./Header";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { getPendingProducts } from "../utils/offlineStorage";
+import PendingUploads from "./PendingUploads";
 import {
   FaTrash,
   FaCheckCircle,
@@ -16,6 +18,7 @@ import {
   FaHome,
   FaChevronRight,
   FaSearch,
+  FaClock,
 } from "react-icons/fa";
 import "./MyListings.css";
 
@@ -30,6 +33,7 @@ function MyListings() {
   const [actionLoading, setActionLoading] = useState(null);
   const [isBlocked, setIsBlocked] = useState(false);
   const [blockedReason, setBlockedReason] = useState("");
+  const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -39,7 +43,18 @@ function MyListings() {
     }
     fetchMyProducts();
     checkBlockedStatus();
+    fetchPendingCount();
   }, [navigate]);
+
+  const fetchPendingCount = async () => {
+    try {
+      const pending = await getPendingProducts();
+      const notSynced = pending.filter((p) => p.syncStatus !== "synced");
+      setPendingCount(notSynced.length);
+    } catch (error) {
+      console.error("Error fetching pending count:", error);
+    }
+  };
 
   const checkBlockedStatus = async () => {
     const userId = localStorage.getItem("userId");
@@ -304,7 +319,8 @@ function MyListings() {
               </div>
             </div>
           )}
-
+          {/* Pending Uploads */}
+          <PendingUploads />
           <div className="listings-header">
             <div>
               <h1>My Listings</h1>

@@ -11,18 +11,33 @@ const {
   isValidCondition,
   isValidStatus,
 } = require("../config/constants");
-const { getBlockedUserIds } = require("../services/cache");
+const {
+  getBlockedUserIds,
+  getCachedProducts,
+  setCachedProducts,
+  getCachedProduct,
+  setCachedProduct,
+  invalidateProductCaches,
+  invalidateProductCache,
+} = require("../services/cache");
 const { uploadProductImages } = require("../middleware/upload");
 const { asyncHandler } = require("../middleware/errorHandler");
+const { parsePaginationParams, createPaginationMeta, formatPaginatedResponse } = require("../utils/pagination");
+const { apiLimiter, searchLimiter, uploadLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
+// Apply general API rate limiting to all product routes
+router.use(apiLimiter);
+
 /**
  * GET /get-products
- * Get all products for public listing
+ * Get all products for public listing (with caching and pagination)
  */
 router.get("/get-products", asyncHandler(async (req, res) => {
-  const { catName, location, limit = 50, skip = 0 } = req.query;
+  const { catName, location } = req.query;
+  const { page, limit, skip } = parsePaginationParams(req.query);
+  
   const filter = {};
 
   // Category filter
@@ -35,40 +50,70 @@ router.get("/get-products", asyncHandler(async (req, res) => {
     filter.location = location;
   }
 
+  // Try cache first
+  const cacheKey = { filter, page, limit };
+  const cached = await getCachedProducts(filter, { skip, limit });
+  if (cached) {
+    res.set("Cache-Control", "public, max-age=30");
+    res.set("X-Cache", "HIT");
+    return res.json(cached);
+  }
+
   // Get cached blocked user IDs
   const blockedUserIds = await getBlockedUserIds();
 
-  // Use the static method for optimized query
-  const products = await Product.getPublicProducts(filter, {
-    skip: parseInt(skip),
-    limit: parseInt(limit),
-    blockedUserIds,
-  });
+  // Execute query and count in parallel
+  const [products, total] = await Promise.all([
+    Product.getPublicProducts(filter, { skip, limit, blockedUserIds }),
+    Product.countDocuments({ ...filter, approvalStatus: "APPROVED", status: "Available" }),
+  ]);
 
-  // Cache for 30 seconds
+  const meta = createPaginationMeta(total, page, limit);
+  const response = formatPaginatedResponse(products, meta);
+
+  // Cache the result
+  await setCachedProducts(filter, { skip, limit }, response);
+
+  // Set cache headers
   res.set("Cache-Control", "public, max-age=30");
-  res.json({ message: "success", products });
+  res.set("X-Cache", "MISS");
+  res.json(response);
 }));
 
 /**
  * GET /get-product/:productId
- * Get a single product by ID
+ * Get a single product by ID (with caching)
  */
 router.get("/get-product/:productId", asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.productId).lean();
+  const { productId } = req.params;
+
+  // Try cache first
+  const cached = await getCachedProduct(productId);
+  if (cached) {
+    res.set("Cache-Control", "public, max-age=300");
+    res.set("X-Cache", "HIT");
+    return res.json({ message: "success", product: cached });
+  }
+
+  const product = await Product.findById(productId).lean();
   
   if (!product) {
     return res.status(404).json({ message: "Product not found" });
   }
 
+  // Cache the product
+  await setCachedProduct(productId, product);
+
+  res.set("Cache-Control", "public, max-age=300");
+  res.set("X-Cache", "MISS");
   res.json({ message: "success", product });
 }));
 
 /**
  * GET /search
- * Search products by name, category, or description
+ * Search products by name, category, or description (with rate limiting)
  */
-router.get("/search", asyncHandler(async (req, res) => {
+router.get("/search", searchLimiter, asyncHandler(async (req, res) => {
   const { search, location } = req.query;
 
   const query = {
@@ -92,20 +137,30 @@ router.get("/search", asyncHandler(async (req, res) => {
     query.addedBy = { $nin: blockedUserIds };
   }
 
-  const products = await Product.find(query)
-    .select("pname price pimage category location condition productAge pdesc isNegotiable status createdAt")
-    .sort({ createdAt: -1 })
-    .lean();
+  // Add pagination
+  const { page, limit, skip } = parsePaginationParams(req.query);
 
-  res.json({ message: "success", products });
+  const [products, total] = await Promise.all([
+    Product.find(query)
+      .select("pname price pimage category location condition productAge pdesc isNegotiable status createdAt")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments(query),
+  ]);
+
+  const meta = createPaginationMeta(total, page, limit);
+  res.json(formatPaginatedResponse(products, meta));
 }));
 
 /**
  * GET /filter-products
- * Advanced product filtering
+ * Advanced product filtering (with pagination)
  */
 router.get("/filter-products", asyncHandler(async (req, res) => {
   const { location, category, condition, minPrice, maxPrice, search, status } = req.query;
+  const { page, limit, skip } = parsePaginationParams(req.query);
   const filter = {};
 
   // Status filter (default to Available)
@@ -154,31 +209,51 @@ router.get("/filter-products", asyncHandler(async (req, res) => {
   // Only approved products
   filter.approvalStatus = "APPROVED";
 
-  const products = await Product.find(filter)
-    .select("pname price pimage category location condition productAge pdesc isNegotiable status createdAt")
-    .sort({ createdAt: -1 })
-    .lean();
+  // Exclude blocked users
+  const blockedUserIds = await getBlockedUserIds();
+  if (blockedUserIds.length > 0) {
+    filter.addedBy = { $nin: blockedUserIds };
+  }
 
-  res.json({ message: "success", products });
+  const [products, total] = await Promise.all([
+    Product.find(filter)
+      .select("pname price pimage category location condition productAge pdesc isNegotiable status createdAt")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  const meta = createPaginationMeta(total, page, limit);
+  res.json(formatPaginatedResponse(products, meta));
 }));
 
 /**
  * GET /my-products/:userId
- * Get products added by a specific user
+ * Get products added by a specific user (with pagination)
  */
 router.get("/my-products/:userId", asyncHandler(async (req, res) => {
-  const products = await Product.find({ addedBy: req.params.userId })
-    .sort({ createdAt: -1 })
-    .lean();
+  const { page, limit, skip } = parsePaginationParams(req.query);
 
-  res.json({ message: "success", products });
+  const [products, total] = await Promise.all([
+    Product.find({ addedBy: req.params.userId })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments({ addedBy: req.params.userId }),
+  ]);
+
+  const meta = createPaginationMeta(total, page, limit);
+  res.json(formatPaginatedResponse(products, meta));
 }));
 
 /**
  * POST /add-product
- * Add a new product
+ * Add a new product (with rate limiting)
  */
-router.post("/add-product", uploadProductImages, asyncHandler(async (req, res) => {
+router.post("/add-product", uploadLimiter, uploadProductImages, asyncHandler(async (req, res) => {
   const {
     pname,
     pdesc,
@@ -260,6 +335,10 @@ router.post("/add-product", uploadProductImages, asyncHandler(async (req, res) =
   });
 
   const savedProduct = await product.save();
+  
+  // Invalidate product caches
+  await invalidateProductCaches();
+  
   res.json({
     message: "Product added successfully!",
     productId: savedProduct._id,
@@ -268,9 +347,9 @@ router.post("/add-product", uploadProductImages, asyncHandler(async (req, res) =
 
 /**
  * PUT /update-product/:productId
- * Update an existing product
+ * Update an existing product (with rate limiting)
  */
-router.put("/update-product/:productId", uploadProductImages, asyncHandler(async (req, res) => {
+router.put("/update-product/:productId", uploadLimiter, uploadProductImages, asyncHandler(async (req, res) => {
   const { productId } = req.params;
   const { userId } = req.body;
 
@@ -321,6 +400,10 @@ router.put("/update-product/:productId", uploadProductImages, asyncHandler(async
   }
 
   await Product.updateOne({ _id: productId }, updateData);
+  
+  // Invalidate caches
+  await invalidateProductCache(productId);
+  
   res.json({ message: "Product updated successfully" });
 }));
 
@@ -350,6 +433,10 @@ router.put("/update-product-status/:productId", asyncHandler(async (req, res) =>
   }
 
   await Product.updateOne({ _id: productId }, { status: newStatus });
+  
+  // Invalidate caches
+  await invalidateProductCache(productId);
+  
   res.json({ message: `Product marked as ${newStatus}` });
 }));
 
@@ -373,6 +460,10 @@ router.delete("/delete-product/:productId", asyncHandler(async (req, res) => {
   }
 
   await Product.deleteOne({ _id: productId });
+  
+  // Invalidate caches
+  await invalidateProductCaches();
+  
   res.json({ message: "Product deleted successfully" });
 }));
 

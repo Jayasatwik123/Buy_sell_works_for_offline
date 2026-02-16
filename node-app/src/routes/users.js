@@ -3,15 +3,30 @@ const User = require("../models/User");
 const Product = require("../models/Product");
 const { PRODUCTS_PER_DAY_LIMIT, RATE_LIMIT_HOURS } = require("../config/constants");
 const { asyncHandler } = require("../middleware/errorHandler");
+const { getCachedUser, setCachedUser, invalidateUserCache } = require("../services/cache");
+const { apiLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
+// Apply general API rate limiting to all user routes
+router.use(apiLimiter);
+
 /**
  * GET /get-user/:userId
- * Get user profile information
+ * Get user profile information (with caching)
  */
 router.get("/get-user/:userId", asyncHandler(async (req, res) => {
-  const user = await User.findById(req.params.userId).lean();
+  const { userId } = req.params;
+
+  // Try cache first
+  const cached = await getCachedUser(userId);
+  if (cached) {
+    res.set("Cache-Control", "private, max-age=180");
+    res.set("X-Cache", "HIT");
+    return res.json(cached);
+  }
+
+  const user = await User.findById(userId).lean();
   
   if (!user) {
     return res.status(404).json({ message: "User not found" });
@@ -20,12 +35,12 @@ router.get("/get-user/:userId", asyncHandler(async (req, res) => {
   // Get remaining product uploads (rate limit check)
   const twentyFourHoursAgo = new Date(Date.now() - RATE_LIMIT_HOURS * 60 * 60 * 1000);
   const recentProductCount = await Product.countDocuments({
-    addedBy: req.params.userId,
+    addedBy: userId,
     createdAt: { $gte: twentyFourHoursAgo },
   });
   const remainingUploads = Math.max(0, PRODUCTS_PER_DAY_LIMIT - recentProductCount);
 
-  res.json({
+  const response = {
     message: "success",
     user: {
       username: user.username,
@@ -36,7 +51,14 @@ router.get("/get-user/:userId", asyncHandler(async (req, res) => {
     },
     remainingUploads,
     maxUploadsPerDay: PRODUCTS_PER_DAY_LIMIT,
-  });
+  };
+
+  // Cache the result
+  await setCachedUser(userId, response);
+
+  res.set("Cache-Control", "private, max-age=180");
+  res.set("X-Cache", "MISS");
+  res.json(response);
 }));
 
 /**
@@ -55,6 +77,10 @@ router.put("/update-mobile/:userId", asyncHandler(async (req, res) => {
 
   // Direct update without OTP
   await User.updateOne({ _id: req.params.userId }, { mobile });
+  
+  // Invalidate user cache
+  await invalidateUserCache(req.params.userId);
+  
   res.json({ message: "Mobile number updated successfully" });
 }));
 

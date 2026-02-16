@@ -7,6 +7,7 @@ const productRoutes = require("./products");
 const adminRoutes = require("./admin");
 const messageRoutes = require("./messages");
 const feedbackRoutes = require("./feedback");
+const monitoringRoutes = require("./monitoring");
 
 const router = express.Router();
 
@@ -15,6 +16,9 @@ const router = express.Router();
  * All routes are mounted at the root level to maintain
  * backwards compatibility with the existing API
  */
+
+// Health and monitoring routes (mounted first for fast access)
+router.use("/", monitoringRoutes);
 
 // Authentication routes: /signup, /login, /google-login
 router.use("/", authRoutes);
@@ -34,14 +38,9 @@ router.use("/", messageRoutes);
 // Feedback routes: /exit-feedback
 router.use("/", feedbackRoutes);
 
-// Health check endpoint
-router.get("/health", (req, res) => {
-  res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
-});
-
 // Root endpoint
 router.get("/", (req, res) => {
-  res.send("SellBUY API v1.0");
+  res.send("SellBUY API v1.0 - Scalable for 1000+ users");
 });
 
 module.exports = router;

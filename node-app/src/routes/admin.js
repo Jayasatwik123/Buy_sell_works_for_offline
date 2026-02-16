@@ -5,7 +5,11 @@ const Message = require("../models/Message");
 const ExitFeedback = require("../models/ExitFeedback");
 const { ADMIN_EMAIL } = require("../config/constants");
 const { requireAdmin } = require("../middleware/auth");
-const { invalidateBlockedUsersCache } = require("../services/cache");
+const {
+  invalidateBlockedUsersCache,
+  invalidateProductCache,
+  invalidateProductCaches,
+} = require("../services/cache");
 const { asyncHandler } = require("../middleware/errorHandler");
 
 const router = express.Router();
@@ -71,6 +75,9 @@ router.put("/admin/hide-product/:productId", requireAdmin, asyncHandler(async (r
     return res.status(404).json({ message: "Product not found" });
   }
 
+  // Invalidate product caches
+  await invalidateProductCache(req.params.productId);
+
   res.json({ message: "Product hidden from homepage", product });
 }));
 
@@ -92,6 +99,9 @@ router.put("/admin/unhide-product/:productId", requireAdmin, asyncHandler(async 
     return res.status(404).json({ message: "Product not found" });
   }
 
+  // Invalidate product caches
+  await invalidateProductCache(req.params.productId);
+
   res.json({ message: "Product restored to homepage", product });
 }));
 
@@ -105,6 +115,9 @@ router.delete("/admin/delete-product/:productId", requireAdmin, asyncHandler(asy
   if (!product) {
     return res.status(404).json({ message: "Product not found" });
   }
+
+  // Invalidate product caches
+  await invalidateProductCaches();
 
   res.json({ message: "Product deleted permanently" });
 }));
